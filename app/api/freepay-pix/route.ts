@@ -30,6 +30,14 @@ export async function POST(request: NextRequest) {
     // Limpar CPF (remover formatação)
     const cpfLimpo = cpf.replace(/\D/g, '')
     
+    // Validar CPF
+    if (cpfLimpo.length !== 11) {
+      return NextResponse.json({ 
+        success: false, 
+        error: "CPF deve ter 11 dígitos" 
+      }, { status: 400 })
+    }
+    
     // Limpar telefone (remover formatação) - tratar se vazio
     const phoneLimpo = phone ? phone.replace(/\D/g, '') : ''
     
@@ -42,28 +50,46 @@ export async function POST(request: NextRequest) {
     // FreePay usa Basic Auth com SECRET_KEY:COMPANY_ID conforme documentação
     const auth = 'Basic ' + Buffer.from(`${credentials.secretKey}:${credentials.companyId}`).toString('base64')
     
+    console.log("[FreePay] Auth header:", auth)
+    console.log("[FreePay] Auth string:", `${credentials.secretKey}:${credentials.companyId}`)
+    
     // Credenciais selecionadas automaticamente
 
     // Preparar items - usar os fornecidos ou criar um padrão
     const transactionItems = items || [{
       title: 'Produto FreePay',
       unitPrice: amountInCents,
-      quantity: 1,
-      externalRef: `PRODUTO_FREEPAY_${cpfLimpo}`
+      quantity: 1
     }]
 
     const payload = {
       customer: {
         name: name,
-        email: email || `${cpfLimpo}@temp.com`,
-        phone: phoneLimpo
+        email: email || `cliente_${cpfLimpo}@temp.com`
       },
       paymentMethod: 'PIX',
-      items: transactionItems
+      items: transactionItems,
+      amount: amountInCents,
+      currency: 'BRL',
+      description: description || 'Pagamento via PIX',
+      externalId: `PIX_${cpfLimpo}_${Date.now()}`,
+      returnUrl: 'https://example.com/return',
+      cancelUrl: 'https://example.com/cancel'
+    }
+    
+    // Adicionar phone apenas se fornecido
+    if (phoneLimpo) {
+      payload.customer.phone = phoneLimpo
     }
 
-    console.log("[FreePay] Payload:", payload)
+    console.log("[FreePay] Payload:", JSON.stringify(payload, null, 2))
     console.log("[FreePay] Credentials:", { secretKey: credentials.secretKey.substring(0, 20) + "...", companyId: credentials.companyId })
+    console.log("[FreePay] URL:", url)
+    console.log("[FreePay] Headers:", {
+      'Authorization': auth.substring(0, 20) + "...",
+      'Content-Type': 'application/json',
+      'Accept': 'application/json'
+    })
 
     const response = await fetch(url, {
       method: 'POST',
